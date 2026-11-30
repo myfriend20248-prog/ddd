@@ -75,6 +75,17 @@ internal sealed class VirtualPad : IDisposable
                 _status = ControllerStatus.Error;
                 _lastError = "Không còn cổng tay cầm trống (Windows hỗ trợ tối đa 4 tay cầm Xbox).";
             }
+            catch (System.ComponentModel.Win32Exception ex)
+            {
+                // Seen when the bus works but Windows can't start the Xbox 360 child device
+                // (no XUSB driver, e.g. Windows Server / some stripped Windows builds, or a pending reboot).
+                LastException = ex;
+                ReleaseUnsafe(sendNeutral: false);
+                _status = ControllerStatus.Error;
+                _lastError = "Driver ViGEmBus đã có nhưng Windows không bật được tay cầm Xbox 360 ảo. " +
+                             "Hãy khởi động lại máy rồi bấm \"Thử kết nối lại\". Nếu vẫn lỗi, Windows của bạn có thể thiếu " +
+                             $"driver tay cầm Xbox 360 (xusb22). Chi tiết: {ex.Message}";
+            }
             catch (Exception ex)
             {
                 LastException = ex;

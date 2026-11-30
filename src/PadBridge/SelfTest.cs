@@ -165,7 +165,7 @@ internal static class SelfTest
     }
 
     /// <summary>Diagnostic only: tells apart "bus broken" from "Xbox 360 child device has no driver" (e.g. Windows Server).</summary>
-    private static string ProbeDualShock4()
+    private static (bool Ds4Ok, bool IsServer, string Message) ProbeDualShock4()
     {
         string os = "";
         try
@@ -182,13 +182,15 @@ internal static class SelfTest
             ds4.Connect();
             Thread.Sleep(200);
             ds4.Disconnect();
-            return $"diagnostic: DualShock 4 target connects fine, so the ViGEmBus driver works; the Xbox 360 target failed. OS: {os}";
+            return (true, IsServer(os), $"diagnostic: DualShock 4 target connects fine, so the ViGEmBus driver works; the Xbox 360 target failed. OS: {os}");
         }
         catch (Exception ex)
         {
-            return $"diagnostic: DualShock 4 target also failed ({ex.GetType().Name}: {ex.Message}). OS: {os}";
+            return (false, IsServer(os), $"diagnostic: DualShock 4 target also failed ({ex.GetType().Name}: {ex.Message}). OS: {os}");
         }
     }
+
+    private static bool IsServer(string productName) => productName.Contains("Server", StringComparison.OrdinalIgnoreCase);
 
     private static void CheckVirtualPad(bool requireDriver, Action<string> pass, Action<string> warn, Action<string> fail)
     {
@@ -199,10 +201,21 @@ internal static class SelfTest
             string msg = $"virtual pad: status {pad.Status}: {pad.LastError}";
             if (pad.LastException != null)
                 msg += Environment.NewLine + "      " + pad.LastException.ToString().Replace(Environment.NewLine, Environment.NewLine + "      ");
-            if (pad.Status != ControllerStatus.DriverMissing)
-                msg += Environment.NewLine + "      " + ProbeDualShock4();
-            if (requireDriver || pad.Status != ControllerStatus.DriverMissing) fail(msg);
-            else warn(msg + " (driver not installed, skipped)");
+            if (pad.Status == ControllerStatus.DriverMissing)
+            {
+                if (requireDriver) fail(msg);
+                else warn(msg + " (driver not installed, skipped)");
+                return;
+            }
+
+            var (ds4Ok, isServer, diag) = ProbeDualShock4();
+            msg += Environment.NewLine + "      " + diag;
+            // Windows Server ships without the Xbox 360 (XUSB) driver, so the X360 child device can't start there.
+            // Desktop Windows 10/11 has it built in. If the bus itself works (DS4 target OK), that's not our bug.
+            if (ds4Ok && isServer)
+                warn(msg + Environment.NewLine + "      (Windows Server has no Xbox 360 controller driver; desktop Windows 10/11 does. Not a PadBridge failure.)");
+            else
+                fail(msg);
             return;
         }
         pass("virtual pad: Xbox 360 controller plugged in");
