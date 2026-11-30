@@ -25,7 +25,9 @@ public sealed record EngineSnapshot(
     bool MouseCaptured,      // Active && MouseCaptureOn && Mouse.Enabled: cursor frozen, movement -> right stick
     string ForegroundProcess,// e.g. "RobloxPlayerBeta.exe" ("" if unknown)
     GamepadState State,      // last report sent
-    string? LastError);
+    string? LastError,
+    string LockedProcess = "", // game PadBridge locked onto when TargetProcesses is empty ("" = waiting for a game window)
+    bool Paused = false);      // HoldToPauseKey / Windows key held: PadBridge steps aside
 
 /// <summary>
 /// Glue between hooks, mapper and the virtual controller. Owns: the hook thread (InputHook), the output thread
@@ -53,6 +55,7 @@ public sealed class Engine : IDisposable
         public required MouseStickMapper Mouse { get; init; }
         public required int ToggleVk { get; init; }
         public required int MouseToggleVk { get; init; }
+        public required int PauseVk { get; init; } // -1 = none (Windows keys still pause)
         public required bool Block { get; init; }
         public required bool MouseEnabled { get; init; }
         public required string[] Targets { get; init; } // lower-case names without ".exe"
@@ -97,6 +100,24 @@ public sealed class Engine : IDisposable
     private volatile bool _mouseCaptured;
     private volatile string _foregroundName = "";
     private volatile bool _forceSubmit = true;
+
+    // Game lock (TargetProcesses empty): the first non-shell, non-PadBridge window that has focus after
+    // emulation is turned on becomes "the game"; other windows (browser, desktop...) are left alone.
+    private volatile string _lockedName = "";     // normalized (lower-case, no .exe)
+    private volatile string _lockedDisplay = "";  // e.g. "RobloxPlayerBeta.exe"
+    private static readonly HashSet<string> ShellProcesses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "explorer", "searchhost", "searchapp", "searchui", "startmenuexperiencehost", "shellexperiencehost",
+        "textinputhost", "lockapp", "taskmgr", "systemsettings",
+    };
+
+    // Hold-to-pause (HoldToPauseKey / LWin / RWin)
+    private const int VK_LWIN = 0x5B;
+    private const int VK_RWIN = 0x5C;
+    private volatile bool _pauseKeyDown;
+    private volatile bool _lwinDown;
+    private volatile bool _rwinDown;
+    private bool Paused => _pauseKeyDown || _lwinDown || _rwinDown;
 
     // Mouse movement accumulated by the hook thread since the last output tick
     private int _accDx;
@@ -165,13 +186,24 @@ public sealed class Engine : IDisposable
     public bool Enabled
     {
         get => _enabled;
-        set => _enabled = value; // the output thread notices the change and raises StatusChanged
+        set
+        {
+            if (_enabled != value)
+                ResetLock();
+            _enabled = value; // the output thread notices the change and raises StatusChanged
+        }
     }
 
     public bool MouseCaptureOn
     {
         get => _mouseCaptureOn;
         set => _mouseCaptureOn = value;
+    }
+
+    private void ResetLock()
+    {
+        _lockedName = "";
+        _lockedDisplay = "";
     }
 
     /// <summary>Re-reads the config file. Returns validation problems (empty = OK). Throws ConfigException on bad JSON.</summary>
@@ -218,7 +250,9 @@ public sealed class Engine : IDisposable
             _mouseCaptured,
             _foregroundName,
             state,
-            CurrentError());
+            CurrentError(),
+            _lockedDisplay,
+            Paused);
     }
 
     /// <summary>Releases all buttons, unhooks, disconnects the controller. Idempotent.</summary>
@@ -291,6 +325,7 @@ public sealed class Engine : IDisposable
             Mouse = new MouseStickMapper(cfg.Mouse ?? new MouseSettings()),
             ToggleVk = toggle,
             MouseToggleVk = mouseToggle,
+            PauseVk = KeyCodes.TryParse(cfg.HoldToPauseKey, out var p) && p is > 0 and < 256 && !KeyCodes.IsMouseButton(p) ? p : -1,
             Block = cfg.BlockMappedInput,
             MouseEnabled = cfg.Mouse?.Enabled ?? true,
             Targets = targets,
@@ -334,6 +369,7 @@ public sealed class Engine : IDisposable
                 if (!_toggleHeld)
                 {
                     _toggleHeld = true;
+                    ResetLock();
                     _enabled = !_enabled;
                 }
             }
@@ -361,9 +397,20 @@ public sealed class Engine : IDisposable
             return true;
         }
 
+        // Hold-to-pause keys always reach Windows (Alt+Tab, Win+D...) and are never bound.
+        if (vk == rt.PauseVk || vk == VK_LWIN || vk == VK_RWIN)
+        {
+            if (vk == rt.PauseVk) _pauseKeyDown = down;
+            if (vk == VK_LWIN) _lwinDown = down;
+            if (vk == VK_RWIN) _rwinDown = down;
+            return false;
+        }
+
         var mapper = rt.Mapper;
         if (!mapper.IsMapped(vk))
             return false;
+
+        bool active = _active && !Paused;
 
         if (!down)
         {
@@ -374,10 +421,10 @@ public sealed class Engine : IDisposable
                 _passedDown[vk] = false;
                 return false;
             }
-            return _active && rt.Block;
+            return active && rt.Block;
         }
 
-        if (_active)
+        if (active)
         {
             mapper.OnInput(vk, true);
             if (rt.Block)
@@ -415,7 +462,7 @@ public sealed class Engine : IDisposable
 
             case Native.WM_MOUSEWHEEL:
             {
-                if (!_mouseCaptured || mouseDataHigh == 0)
+                if (!_mouseCaptured || Paused || mouseDataHigh == 0)
                     return false;
                 var rt = _runtime;
                 int code = mouseDataHigh > 0 ? KeyCodes.WheelUp : KeyCodes.WheelDown;
@@ -429,7 +476,7 @@ public sealed class Engine : IDisposable
 
     private bool OnMouseMove(int x, int y)
     {
-        if (!_mouseCaptured)
+        if (!_mouseCaptured || Paused)
             return false;
 
         // Inside a LL hook the cursor has not moved yet: pt - current position = this event's movement.
@@ -456,7 +503,10 @@ public sealed class Engine : IDisposable
             if (down)
             {
                 if (code == rt.ToggleVk)
+                {
+                    ResetLock();
                     _enabled = !_enabled;
+                }
                 else
                     _mouseCaptureOn = !_mouseCaptureOn;
             }
@@ -476,10 +526,10 @@ public sealed class Engine : IDisposable
                 _passedDown[code] = false;
                 return false;
             }
-            return _mouseCaptured && rt.Block;
+            return _mouseCaptured && !Paused && rt.Block;
         }
 
-        if (_mouseCaptured)
+        if (_mouseCaptured && !Paused)
         {
             mapper.OnInput(code, true);
             if (rt.Block)
@@ -502,7 +552,7 @@ public sealed class Engine : IDisposable
             long nextClipCheck = 0;
             bool isTarget = false;
             ForegroundTracker.Info fg = default;
-            (bool, bool, bool, bool, ControllerStatus) lastRaised = (false, false, false, false, ControllerStatus.Unknown);
+            (bool, bool, bool, bool, ControllerStatus, bool, string) lastRaised = (false, false, false, false, ControllerStatus.Unknown, false, "");
             bool firstRaise = true;
 
             while (!_stop)
@@ -516,17 +566,13 @@ public sealed class Engine : IDisposable
                     {
                         fg = _foreground.Query();
                         _foregroundName = fg.ProcessName;
-                        isTarget = rt.IsTarget(fg);
                         nextForeground = now + ForegroundPollMs;
+                        RecheckPauseKeys(rt);
                     }
-                    else
-                    {
-                        // Config may have changed between polls.
-                        isTarget = rt.IsTarget(fg);
-                    }
+                    isTarget = ResolveTarget(rt, fg);
 
                     bool active = _enabled && isTarget;
-                    bool captured = active && _mouseCaptureOn && rt.MouseEnabled;
+                    bool captured = active && _mouseCaptureOn && rt.MouseEnabled && !Paused;
 
                     if (active != _active)
                     {
@@ -576,7 +622,7 @@ public sealed class Engine : IDisposable
                             _forceSubmit = false;
                     }
 
-                    var status = (_enabled, _mouseCaptureOn, active, captured, _pad.Status);
+                    var status = (_enabled, _mouseCaptureOn, active, captured, _pad.Status, Paused, _lockedName);
                     if (firstRaise || status != lastRaised)
                     {
                         firstRaise = false;
@@ -619,6 +665,46 @@ public sealed class Engine : IDisposable
             if (timerRaised)
                 Native.timeEndPeriod(1);
         }
+    }
+
+    /// <summary>
+    /// Is the foreground window the game? With TargetProcesses set: match the list. Otherwise lock onto the first
+    /// suitable window that has focus while emulation is on (not PadBridge, not the desktop/taskbar/shell).
+    /// </summary>
+    private bool ResolveTarget(Runtime rt, in ForegroundTracker.Info fg)
+    {
+        if (rt.Targets.Length > 0)
+            return rt.IsTarget(fg);
+
+        if (!_enabled || fg.IsOwnProcess)
+            return false;
+
+        string name = NormalizeProcessName(fg.ProcessName);
+        if (name.Length == 0)
+            return false;
+
+        if (_lockedName.Length == 0)
+        {
+            if (ShellProcesses.Contains(name))
+                return false;
+            _lockedDisplay = fg.ProcessName;
+            _lockedName = name;
+        }
+        return string.Equals(name, _lockedName, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The key-up of a pause key can be missed (e.g. Alt+Tab into an elevated window, where our hook sees nothing).
+    /// Ask Windows for the real key state so PadBridge never stays paused by accident.
+    /// </summary>
+    private void RecheckPauseKeys(Runtime rt)
+    {
+        if (!Paused)
+            return;
+        static bool IsDown(int vk) => (Native.GetAsyncKeyState(vk) & 0x8000) != 0;
+        if (_pauseKeyDown && (rt.PauseVk <= 0 || !IsDown(rt.PauseVk))) _pauseKeyDown = false;
+        if (_lwinDown && !IsDown(VK_LWIN)) _lwinDown = false;
+        if (_rwinDown && !IsDown(VK_RWIN)) _rwinDown = false;
     }
 
     /// <summary>Puts the cursor in the middle of the game window (kept inside its monitor) so clicks stay in the game.</summary>

@@ -6,7 +6,7 @@ thành tín hiệu tay cầm. Game (Roblox, các game hỗ trợ tay cầm…) s
 - W/A/S/D điều khiển **cần trái** (di chuyển).
 - Di chuột điều khiển **cần phải** (xoay camera).
 - Các phím khác thành nút A/B/X/Y, LB/RB, LT/RT, D-pad…
-- Nhấn **F8** để bật/tắt nhanh, **F7** để giữ/nhả chuột.
+- Nhấn **F8** để bật/tắt nhanh, **F7** để giữ/nhả chuột, **giữ Alt trái** để tạm dùng chuột/bàn phím bình thường.
 - Có cửa sổ xem trực tiếp tay cầm ảo đang nhận nút nào, và biểu tượng ở khay hệ thống.
 
 > ⚠️ **Lưu ý về chống gian lận (anti-cheat):** nhiều game online có hệ thống chống gian lận. Hệ thống đó có thể chặn
@@ -47,6 +47,9 @@ Nhưng driver đã cài vẫn chạy bình thường, và file cài đặt vẫn
 1. Mở PadBridge, rồi mở game.
 2. **Bấm vào cửa sổ game** để game được chọn.
 3. Nhấn **F8** để bật giả lập. Khi bật bạn sẽ nghe một tiếng "ting", khi tắt sẽ nghe một âm khác.
+   PadBridge sẽ **gắn vào cửa sổ đang được chọn** (cửa sổ game). Các cửa sổ khác (trình duyệt, Discord, màn hình
+   Windows…) vẫn dùng chuột và bàn phím bình thường. Nếu bạn bật bằng nút trong cửa sổ PadBridge, nó sẽ gắn vào
+   cửa sổ game đầu tiên mà bạn bấm vào sau đó.
 4. Chơi game. Game sẽ thấy tay cầm Xbox.
 5. Nhấn **F8** lần nữa để tắt và dùng bàn phím, chuột bình thường.
 
@@ -60,8 +63,9 @@ Biểu tượng màu xanh lá nghĩa là đang bật, màu xám nghĩa là đang
 |---|---|
 | **F8** | Bật/tắt giả lập. Phím này dùng được ở mọi cửa sổ, và game không thấy phím này. |
 | **F7** | Giữ chuột (chuột thành cần phải) hoặc nhả chuột (dùng chuột như bình thường). Giả lập vẫn bật. |
+| **Alt trái** (giữ) | Trong lúc giữ, PadBridge tạm nhường: chuột di chuyển bình thường, các phím đi thẳng vào Windows (Alt+Tab, bấm menu…). Thả ra là chuột lại thành cần phải. Phím Windows cũng có tác dụng này. |
 
-Bạn có thể đổi hai phím này trong `config.json` (mục `toggleKey` và `mouseToggleKey`).
+Bạn có thể đổi các phím này trong `config.json` (mục `toggleKey`, `mouseToggleKey` và `holdToPauseKey`).
 
 ### Chuột hoạt động thế nào
 
@@ -69,9 +73,11 @@ Bạn có thể đổi hai phím này trong `config.json` (mục `toggleKey` và
   PadBridge biến chuyển động đó thành cần phải. Di càng nhanh thì cần gạt càng xa.
 - **Chỉ trong lúc giữ chuột**, các nút chuột (trái/phải/giữa, con lăn) mới thành nút tay cầm (mặc định chuột trái = RT,
   chuột phải = LT). Lúc đó game không nhận được cú click hay chuyển động chuột.
-- Nhấn **F7** để nhả chuột khi cần bấm menu hay chat. Bàn phím vẫn là tay cầm, còn chuột thì dùng bình thường.
-- Khi bạn bấm vào cửa sổ PadBridge, giả lập **tự tạm dừng** và trả lại chuột. Nếu bạn đặt `targetProcesses`
-  (xem mục 4), giả lập cũng tự tạm dừng mỗi khi bạn chuyển sang cửa sổ khác (Alt+Tab).
+- Muốn bấm nhanh một nút trên màn hình: **giữ Alt trái**, di chuột, bấm, rồi thả Alt.
+- Nhấn **F7** để nhả chuột lâu hơn (bấm menu, chat). Bàn phím vẫn là tay cầm, còn chuột thì dùng bình thường.
+- Chuột chỉ bị giữ **trong cửa sổ game**. Chuyển sang cửa sổ khác (Alt+Tab) hoặc bấm vào cửa sổ PadBridge là giả lập
+  **tự tạm dừng** và trả lại chuột. Quay lại game là chạy tiếp.
+- Muốn đổi sang game khác: vào game mới rồi nhấn **F8** hai lần (tắt rồi bật lại).
 
 ### Phím mặc định
 
@@ -96,7 +102,7 @@ Bạn có thể đổi hai phím này trong `config.json` (mục `toggleKey` và
 | 1 / 2 / 3 / 4 | D-pad trái / lên / phải / xuống |
 | Lăn chuột lên / xuống | RB / LB (bấm nhanh một lần mỗi nấc) |
 
-Các phím **không có trong bảng** vẫn đi thẳng vào game như bình thường, ví dụ Esc, `/` để chat, Alt+Tab.
+Các phím **không có trong bảng** vẫn đi thẳng vào game như bình thường, ví dụ Esc và `/` để chat. Alt+Tab luôn dùng được.
 
 ## 4. Tùy chỉnh: file `config.json`
 
@@ -122,6 +128,7 @@ Ví dụ (chỉ hiện một phần mục `bindings`):
   },
   "toggleKey": "F8",
   "mouseToggleKey": "F7",
+  "holdToPauseKey": "LAlt",
   "walkScale": 0.5,
   "blockMappedInput": true,
   "targetProcesses": [ "RobloxPlayerBeta.exe" ],
@@ -145,9 +152,10 @@ Ví dụ (chỉ hiện một phần mục `bindings`):
 | `bindings` | Phím → nút tay cầm. Nhiều phím có thể cùng gán vào một nút. Xem danh sách tên ở dưới. |
 | `toggleKey` | Phím bật/tắt giả lập (mặc định `F8`). |
 | `mouseToggleKey` | Phím giữ/nhả chuột (mặc định `F7`). |
+| `holdToPauseKey` | Phím giữ để tạm nhường bàn phím/chuột cho Windows (mặc định `LAlt`). Để `""` thì chỉ phím Windows có tác dụng này. |
 | `walkScale` | Mức gạt cần trái khi giữ phím "Walk", từ 0.1 đến 1. Ví dụ 0.5 là gạt một nửa. |
 | `blockMappedInput` | `true` (nên để): giấu các phím đã gán, nút chuột và chuyển động chuột khỏi game, để game **chỉ** thấy tay cầm. `false`: game nhận cả hai. |
-| `targetProcesses` | Chỉ hoạt động khi đang chọn cửa sổ của các chương trình này. Ví dụ `[ "RobloxPlayerBeta.exe" ]` chỉ hoạt động trong Roblox. Để trống `[]` thì hoạt động ở mọi cửa sổ, trừ PadBridge. |
+| `targetProcesses` | Chỉ hoạt động khi đang chọn cửa sổ của các chương trình này. Ví dụ `[ "RobloxPlayerBeta.exe" ]` chỉ hoạt động trong Roblox. Để trống `[]` (mặc định) thì PadBridge tự gắn vào cửa sổ đang được chọn lúc bạn bật giả lập. |
 | `startEnabled` | `true` thì tự bật giả lập ngay khi mở PadBridge. |
 | `tickRateHz` | Số lần gửi tín hiệu tay cầm mỗi giây, từ 60 đến 1000 (mặc định 250). |
 | `mouse.enabled` | `false` thì chuột không điều khiển cần phải. |
@@ -185,7 +193,7 @@ File cũ được giữ lại với tên `config.json.bak`.
   trong PadBridge, và độ nhạy camera trong phần cài đặt của Roblox, cho vừa tay.
 - Khi nhận được tín hiệu tay cầm, Roblox tự đổi sang giao diện tay cầm. Nếu giao diện cứ nhảy qua lại giữa tay cầm và
   bàn phím, hãy kiểm tra `blockMappedInput` đang là `true`.
-- Để chat hoặc bấm menu: nhấn **F7** để nhả chuột, hoặc **F8** để tắt hẳn.
+- Để chat hoặc bấm menu: giữ **Alt trái** để dùng chuột tạm thời, nhấn **F7** để nhả chuột, hoặc **F8** để tắt hẳn.
 
 ## 6. Gặp sự cố?
 
@@ -194,6 +202,7 @@ File cũ được giữ lại với tên `config.json.bak`.
 | PadBridge báo **"Chưa cài driver ViGEmBus"** | Cài driver ở bước 2.1, rồi bấm **"Thử kết nối lại"**. Nếu vẫn không được, khởi động lại máy. |
 | Windows hiện **"Windows protected your PC"** | File chưa được ký số. Bấm **More info → Run anyway**. |
 | Game không phản ứng gì | Kiểm tra dòng trạng thái có ghi **"ĐANG HOẠT ĐỘNG"** không. Nếu game được chạy bằng quyền quản trị (Run as administrator), hãy chạy PadBridge bằng quyền quản trị luôn, vì Windows không cho chương trình thường đọc phím khi một cửa sổ quản trị đang được chọn. |
+| Không di chuột được | Đây là lúc chuột đang làm cần phải trong game. Giữ **Alt trái** để dùng chuột tạm thời, nhấn **F7** để nhả chuột, hoặc **F8** để tắt. |
 | Phím hoặc chuột bị "kẹt", không dùng được | Nhấn **F8** để tắt giả lập. Nếu vẫn kẹt thì nhấn **Ctrl+Alt+Del**: tổ hợp này luôn hoạt động, rồi chọn Task Manager và tắt PadBridge. |
 | Camera xoay quá chậm hoặc quá nhanh | Chỉnh **Độ nhạy chuột** trong cửa sổ PadBridge. |
 | Camera không xoay khi di chuột chậm | Tăng **Bù vùng chết** (ví dụ 0.25 đến 0.30). |

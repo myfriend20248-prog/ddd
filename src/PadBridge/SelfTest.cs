@@ -286,6 +286,11 @@ internal static unsafe class SelfTest
                 return;
             }
 
+            if (!string.IsNullOrEmpty(snap.LockedProcess))
+                pass($"engine e2e: locked onto the focused window '{snap.LockedProcess}'");
+            else
+                fail("engine e2e: active without a locked game window");
+
             // Keyboard: W -> left stick up
             keybd_event(0x57, 0, 0, 0);
             Pump(100);
@@ -314,6 +319,26 @@ internal static unsafe class SelfTest
                 pass($"engine e2e: mouse moves the right stick (max RX={maxRx}, min RY={minRy}), cursor frozen, stick recenters");
             else
                 fail($"engine e2e: mouse -> stick wrong: maxRX={maxRx} minRY={minRy} cursorMoved=({p1.X - p0.X},{p1.Y - p0.Y}) rest=({rest.RightX},{rest.RightY})");
+
+            // Holding Left Alt must free the mouse; releasing it must capture again.
+            keybd_event(0xA4, 0, 0, 0);
+            sw.Restart();
+            while (engine.Snapshot().MouseCaptured && sw.ElapsedMilliseconds < 1000)
+                Pump(10);
+            Native.GetCursorPos(out var h0);
+            mouse_event(MOUSEEVENTF_MOVE, 25, 0, 0, 0);
+            Pump(150);
+            Native.GetCursorPos(out var h1);
+            var pausedSnap = engine.Snapshot();
+            keybd_event(0xA4, 0, KEYEVENTF_KEYUP, 0);
+            sw.Restart();
+            while (!engine.Snapshot().MouseCaptured && sw.ElapsedMilliseconds < 1000)
+                Pump(10);
+            bool recaptured = engine.Snapshot().MouseCaptured;
+            if (pausedSnap.Paused && !pausedSnap.MouseCaptured && h1.X != h0.X && recaptured)
+                pass("engine e2e: holding Left Alt frees the mouse, releasing it captures again");
+            else
+                fail($"engine e2e: hold-Alt pause wrong: paused={pausedSnap.Paused} captured={pausedSnap.MouseCaptured} cursorMoved={h1.X - h0.X} recaptured={recaptured}");
 
             // Turning emulation off must free the mouse.
             engine.Enabled = false;

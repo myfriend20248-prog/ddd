@@ -535,28 +535,38 @@ internal sealed class MainForm : Form
         {
             SetLabel(_lblActive, $"○ Giả lập đang TẮT — bấm vào cửa sổ game rồi nhấn {toggleKey} để bật", Color.DimGray);
         }
+        else if (snap.Active && snap.Paused)
+        {
+            SetLabel(_lblActive, $"◐ Đang giữ {PauseKeyName(cfg)} — PadBridge tạm nhường bàn phím và chuột", Color.FromArgb(200, 120, 0));
+        }
         else if (snap.Active)
         {
-            SetLabel(_lblActive, "● ĐANG HOẠT ĐỘNG — game đang thấy tay cầm Xbox", Color.FromArgb(20, 130, 50));
+            string where = string.IsNullOrEmpty(snap.LockedProcess) ? "" : $" trong {snap.LockedProcess}";
+            SetLabel(_lblActive, $"● ĐANG HOẠT ĐỘNG{where} — game đang thấy tay cầm Xbox", Color.FromArgb(20, 130, 50));
         }
         else if (string.Equals(snap.ForegroundProcess, _ownExeName, StringComparison.OrdinalIgnoreCase))
         {
-            SetLabel(_lblActive, "◐ Tạm dừng vì đang chọn cửa sổ PadBridge — hãy bấm vào cửa sổ game", Color.FromArgb(200, 120, 0));
+            string where = string.IsNullOrEmpty(snap.LockedProcess) ? "cửa sổ game" : snap.LockedProcess;
+            SetLabel(_lblActive, $"◐ Tạm dừng vì đang chọn cửa sổ PadBridge — hãy bấm vào {where}", Color.FromArgb(200, 120, 0));
         }
         else if (cfg is { TargetProcesses.Count: > 0 })
         {
             SetLabel(_lblActive, "◐ Đang chờ cửa sổ game: " + string.Join(", ", cfg.TargetProcesses), Color.FromArgb(200, 120, 0));
         }
+        else if (!string.IsNullOrEmpty(snap.LockedProcess))
+        {
+            SetLabel(_lblActive, $"◐ Tạm dừng — chỉ hoạt động trong {snap.LockedProcess}. Muốn đổi game: nhấn {toggleKey} hai lần trong game mới", Color.FromArgb(200, 120, 0));
+        }
         else
         {
-            SetLabel(_lblActive, "◐ Tạm dừng", Color.FromArgb(200, 120, 0));
+            SetLabel(_lblActive, "◐ Đã BẬT — hãy bấm vào cửa sổ game để bắt đầu", Color.FromArgb(200, 120, 0));
         }
 
         string mouseText;
         if (cfg is { Mouse.Enabled: false })
             mouseText = "Chuột → cần phải: đã tắt trong file cấu hình (mouse.enabled = false)";
         else if (snap.MouseCaptured)
-            mouseText = $"Chuột đang điều khiển cần phải (con trỏ bị giữ lại). Nhấn {mouseKey} để nhả chuột.";
+            mouseText = $"Chuột đang điều khiển cần phải (con trỏ bị giữ lại). Giữ {PauseKeyName(cfg)} để dùng chuột tạm thời, nhấn {mouseKey} để nhả hẳn.";
         else if (!snap.MouseCaptureOn)
             mouseText = $"Chuột đang tự do (dùng bình thường). Nhấn {mouseKey} để chuột điều khiển cần phải.";
         else
@@ -564,6 +574,13 @@ internal sealed class MainForm : Form
         SetLabel(_lblMouse, mouseText, SystemColors.ControlText);
 
         SetLabel(_lblForeground, "Cửa sổ đang chọn: " + fg, SystemColors.GrayText);
+    }
+
+    private static string PauseKeyName(PadBridge.Core.AppConfig? cfg)
+    {
+        string key = cfg?.HoldToPauseKey ?? "LAlt";
+        if (string.IsNullOrEmpty(key)) return "phím Windows";
+        return key.Equals("LAlt", StringComparison.OrdinalIgnoreCase) ? "Alt trái" : key;
     }
 
     private static void SetLabel(Label label, string text, Color color)
@@ -745,6 +762,12 @@ internal sealed class MainForm : Form
         hotkey2.SubItems.Add("(phím tắt) Bắt/nhả chuột");
         _lstBindings.Items.Add(hotkey1);
         _lstBindings.Items.Add(hotkey2);
+        if (!string.IsNullOrEmpty(cfg.HoldToPauseKey))
+        {
+            var hotkey3 = new ListViewItem(cfg.HoldToPauseKey + " (giữ)") { ForeColor = SystemColors.GrayText };
+            hotkey3.SubItems.Add("(phím tắt) Tạm nhường bàn phím/chuột cho Windows, ví dụ Alt+Tab");
+            _lstBindings.Items.Add(hotkey3);
+        }
         _lstBindings.EndUpdate();
 
         _suppressUiEvents = true;

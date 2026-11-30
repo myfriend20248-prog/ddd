@@ -185,6 +185,9 @@ internal static unsafe class Native
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool QueryFullProcessImageName(nint hProcess, uint dwFlags, char* lpExeName, ref uint lpdwSize);
 
+    [DllImport("user32.dll", ExactSpelling = true)]
+    public static extern short GetAsyncKeyState(int vKey);
+
     // ---- timer resolution ---------------------------------------------------------------------
 
     [DllImport("winmm.dll", ExactSpelling = true)]

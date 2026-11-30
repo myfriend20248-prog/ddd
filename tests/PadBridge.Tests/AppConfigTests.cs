@@ -185,4 +185,28 @@ public sealed class AppConfigTests : IDisposable
         cfg.TargetProcesses.Add(@"C:\Games\RobloxPlayerBeta.exe");
         Assert.Single(cfg.Validate());
     }
+
+    [Fact]
+    public void HoldToPauseKey_DefaultsToLAlt_AndCannotBeBound()
+    {
+        var cfg = AppConfig.CreateDefault();
+        Assert.Equal("LAlt", cfg.HoldToPauseKey);
+        cfg.Bindings["LAlt"] = "A";
+        Assert.Contains(cfg.Validate(), p => p.Contains("holdToPauseKey"));
+        Assert.False(new InputMapper(cfg).IsMapped(0xA4)); // LAlt stays unbound
+    }
+
+    [Fact]
+    public void HoldToPauseKey_EmptyIsAllowed_InvalidIsReported()
+    {
+        var cfg = AppConfig.Parse("{ \"holdToPauseKey\": \"\" }");
+        Assert.Equal("", cfg.HoldToPauseKey);
+        Assert.Empty(cfg.Validate());
+
+        cfg = AppConfig.Parse("{ \"holdToPauseKey\": \"NotAKey\" }");
+        Assert.Contains(cfg.Validate(), p => p.Contains("holdToPauseKey"));
+
+        cfg = AppConfig.Parse("{ \"holdToPauseKey\": \"MouseLeft\" }");
+        Assert.Contains(cfg.Validate(), p => p.Contains("holdToPauseKey"));
+    }
 }

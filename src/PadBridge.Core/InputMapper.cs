@@ -23,11 +23,12 @@ public sealed class InputMapper
 
         int toggle = KeyCodes.TryParse(config.ToggleKey, out var t) ? t : -1;
         int mouseToggle = KeyCodes.TryParse(config.MouseToggleKey, out var mt) ? mt : -1;
+        int pause = KeyCodes.TryParse(config.HoldToPauseKey, out var pk) ? pk : -1;
 
         foreach (var (key, targetName) in config.Bindings ?? new Dictionary<string, string>())
         {
             if (!KeyCodes.TryParse(key, out var code)) continue;
-            if (code == toggle || code == mouseToggle) continue; // toggle keys are never bound
+            if (code == toggle || code == mouseToggle || code == pause) continue; // toggle/pause keys are never bound
             if (!PadTargets.TryParse(targetName, out var target)) continue;
             _bindings[code] = target;
         }

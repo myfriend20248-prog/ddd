@@ -30,6 +30,11 @@ public sealed class AppConfig
     public string ToggleKey { get; set; } = "F8";
     /// <summary>Key that turns mouse capture (mouse -> right stick and mouse buttons -> controller) on/off while emulation stays on. Consumed like ToggleKey.</summary>
     public string MouseToggleKey { get; set; } = "F7";
+    /// <summary>
+    /// While this key is held PadBridge steps aside: keys go straight to Windows and the mouse is free
+    /// (Alt+Tab, clicking a menu...). The Windows keys always do this too. Never bound. "" = only the Windows keys.
+    /// </summary>
+    public string HoldToPauseKey { get; set; } = "LAlt";
     /// <summary>Left stick scale while a LeftStickWalk key is held. 0.1..1.</summary>
     public double WalkScale { get; set; } = 0.5;
     /// <summary>Hide mapped keys / mouse buttons / mouse movement from games while active, so they only see the controller.</summary>
@@ -158,6 +163,7 @@ public sealed class AppConfig
 
         ToggleKey = string.IsNullOrWhiteSpace(ToggleKey) ? "F8" : ToggleKey.Trim();
         MouseToggleKey = string.IsNullOrWhiteSpace(MouseToggleKey) ? "F7" : MouseToggleKey.Trim();
+        HoldToPauseKey = HoldToPauseKey?.Trim() ?? "LAlt";
         TargetProcesses = (TargetProcesses ?? new List<string>())
             .Where(p => !string.IsNullOrWhiteSpace(p))
             .Select(p => p.Trim())
@@ -217,6 +223,24 @@ public sealed class AppConfig
                 problems.Add($"Phím '{key}' đang là phím bật/tắt (toggleKey), không thể gán thêm cho tay cầm");
             if (mouseToggleOk && code == mouseToggleCode)
                 problems.Add($"Phím '{key}' đang là phím bật/tắt chuột (mouseToggleKey), không thể gán thêm cho tay cầm");
+        }
+
+        if (!string.IsNullOrEmpty(HoldToPauseKey))
+        {
+            if (!KeyCodes.TryParse(HoldToPauseKey, out var pauseCode))
+                problems.Add($"Phím tạm dừng (holdToPauseKey) không hợp lệ: '{HoldToPauseKey}'");
+            else if (KeyCodes.IsWheel(pauseCode) || KeyCodes.IsMouseButton(pauseCode))
+                problems.Add("holdToPauseKey phải là một phím trên bàn phím");
+            else if ((toggleOk && pauseCode == toggleCode) || (mouseToggleOk && pauseCode == mouseToggleCode))
+                problems.Add($"holdToPauseKey không được trùng với toggleKey/mouseToggleKey ('{HoldToPauseKey}')");
+            else
+            {
+                foreach (var key in (Bindings ?? new Dictionary<string, string>()).Keys)
+                {
+                    if (KeyCodes.TryParse(key, out var code) && code == pauseCode)
+                        problems.Add($"Phím '{key}' đang là phím tạm dừng (holdToPauseKey), không thể gán thêm cho tay cầm");
+                }
+            }
         }
 
         if (toggleOk && KeyCodes.IsWheel(toggleCode))
