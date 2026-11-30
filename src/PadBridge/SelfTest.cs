@@ -12,7 +12,7 @@ namespace PadBridge;
 /// and - when the ViGEmBus driver is present - that a report sent to the virtual controller is read back
 /// through XInput. Writes a log and exits with 0 (pass) or 1 (fail). Never shows UI.
 /// </summary>
-internal static class SelfTest
+internal static unsafe class SelfTest
 {
     [StructLayout(LayoutKind.Sequential)]
     private struct XINPUT_GAMEPAD
@@ -58,6 +58,7 @@ internal static class SelfTest
         void Warn(string s) => log.AppendLine("WARN  " + s);
         void Fail(string s) { ok = false; log.AppendLine("FAIL  " + s); }
 
+        Application.SetHighDpiMode(HighDpiMode.PerMonitorV2); // same as the real app (ApplicationConfiguration)
         log.AppendLine($"PadBridge self-test  {DateTime.Now:yyyy-MM-dd HH:mm:ss}  {RuntimeInformation.OSDescription}  {RuntimeInformation.ProcessArchitecture}");
 
         try
@@ -65,7 +66,9 @@ internal static class SelfTest
             CheckMapper(Pass, Fail);
             CheckHooks(Pass, Warn, Fail);
             CheckForeground(Pass, Fail);
+            CheckMouseMechanics(Pass, Warn, Fail, log);
             CheckEngine(Pass, Fail);
+            CheckEngineEndToEnd(Pass, Warn, Fail);
             CheckVirtualPad(requireDriver, Pass, Warn, Fail);
         }
         catch (Exception ex)
@@ -122,6 +125,212 @@ internal static class SelfTest
 
         if (hook.LastCallbackError != null)
             fail("hooks: callback error " + hook.LastCallbackError);
+    }
+
+    /// <summary>Message-only window that counts raw mouse input (WM_INPUT), even in the background.</summary>
+    private sealed unsafe class RawMouseWindow : NativeWindow, IDisposable
+    {
+        [StructLayout(LayoutKind.Sequential)]
+        private struct RAWINPUTDEVICE { public ushort usUsagePage; public ushort usUsage; public uint dwFlags; public nint hwndTarget; }
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool RegisterRawInputDevices(RAWINPUTDEVICE[] devices, uint count, uint size);
+
+        [DllImport("user32.dll")]
+        private static extern uint GetRawInputData(nint hRawInput, uint command, byte* data, ref uint size, uint headerSize);
+
+        private const int WM_INPUT = 0x00FF;
+        private const uint RIDEV_INPUTSINK = 0x00000100;
+        private const uint RID_INPUT = 0x10000003;
+
+        public int Count;
+        public int SumX;
+        public int SumY;
+        public bool Registered;
+
+        public RawMouseWindow()
+        {
+            CreateHandle(new CreateParams { Parent = new nint(-3) }); // HWND_MESSAGE
+            var dev = new[] { new RAWINPUTDEVICE { usUsagePage = 0x01, usUsage = 0x02, dwFlags = RIDEV_INPUTSINK, hwndTarget = Handle } };
+            Registered = RegisterRawInputDevices(dev, 1, (uint)Marshal.SizeOf<RAWINPUTDEVICE>());
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == WM_INPUT)
+            {
+                uint headerSize = (uint)(8 + 2 * IntPtr.Size);
+                uint size = 0;
+                GetRawInputData(m.LParam, RID_INPUT, null, ref size, headerSize);
+                if (size > 0 && size <= 256)
+                {
+                    byte* buf = stackalloc byte[256];
+                    if (GetRawInputData(m.LParam, RID_INPUT, buf, ref size, headerSize) == size && *(uint*)buf == 0 /* RIM_TYPEMOUSE */)
+                    {
+                        Count++;
+                        SumX += *(int*)(buf + headerSize + 12);
+                        SumY += *(int*)(buf + headerSize + 16);
+                    }
+                }
+            }
+            base.WndProc(ref m);
+        }
+
+        public void Dispose() => DestroyHandle();
+    }
+
+    private static void Pump(int ms)
+    {
+        var sw = Stopwatch.StartNew();
+        while (sw.ElapsedMilliseconds < ms)
+        {
+            Application.DoEvents();
+            Thread.Sleep(5);
+        }
+    }
+
+    /// <summary>
+    /// Verifies the trick PadBridge relies on: inside a WH_MOUSE_LL hook, (pt - GetCursorPos()) is the movement,
+    /// and swallowing the event freezes the cursor. Also records (INFO) whether raw input still arrives while
+    /// the hook swallows moves, and what a 1-pixel ClipCursor does to pt.
+    /// </summary>
+    private static void CheckMouseMechanics(Action<string> pass, Action<string> warn, Action<string> fail, StringBuilder log)
+    {
+        int block = 0, events = 0, sumDx = 0, sumDy = 0;
+        using var hook = new InputHook(
+            (vk, down, injected) => false,
+            (msg, x, y, high, injected) =>
+            {
+                if (msg != Native.WM_MOUSEMOVE) return false;
+                if (Volatile.Read(ref block) == 0) return false;
+                Native.GetCursorPos(out var cur);
+                Interlocked.Increment(ref events);
+                Interlocked.Add(ref sumDx, x - cur.X);
+                Interlocked.Add(ref sumDy, y - cur.Y);
+                return true;
+            });
+        if (!hook.Start(out var err)) { fail("mouse: hook " + err); return; }
+
+        using var raw = new RawMouseWindow();
+        log.AppendLine($"INFO  raw input registered: {raw.Registered}");
+
+        // Park the cursor in the middle of the primary screen.
+        var screen = Screen.PrimaryScreen!.Bounds;
+        Native.SetCursorPos(screen.Left + screen.Width / 2, screen.Top + screen.Height / 2);
+        Pump(100);
+
+        // A. Not blocked: cursor should move, raw input should arrive.
+        Native.GetCursorPos(out var a0);
+        raw.Count = raw.SumX = raw.SumY = 0;
+        mouse_event(MOUSEEVENTF_MOVE, 40, 0, 0, 0);
+        Pump(250);
+        Native.GetCursorPos(out var a1);
+        log.AppendLine($"INFO  unblocked move(40,0): cursor moved by ({a1.X - a0.X},{a1.Y - a0.Y}), raw events={raw.Count} sum=({raw.SumX},{raw.SumY})");
+
+        // B. Blocked: the hook must see the movement and the cursor must stay put.
+        Volatile.Write(ref block, 1);
+        Native.GetCursorPos(out var b0);
+        raw.Count = raw.SumX = raw.SumY = 0;
+        mouse_event(MOUSEEVENTF_MOVE, 40, 0, 0, 0);
+        mouse_event(MOUSEEVENTF_MOVE, 0, 30, 0, 0);
+        Pump(250);
+        Native.GetCursorPos(out var b1);
+        log.AppendLine($"INFO  blocked moves (40,0)+(0,30): hook events={events} delta=({sumDx},{sumDy}), cursor moved by ({b1.X - b0.X},{b1.Y - b0.Y}), raw events={raw.Count} sum=({raw.SumX},{raw.SumY})");
+        if (events >= 2 && sumDx > 0 && sumDy > 0 && b1.X == b0.X && b1.Y == b0.Y)
+            pass($"mouse: hook measures movement ({sumDx},{sumDy}) and freezes the cursor");
+        else if (events == 0)
+            warn("mouse: hook saw no injected moves (desktop-less session?)");
+        else
+            fail($"mouse: blocked-move measurement wrong: events={events} delta=({sumDx},{sumDy}) cursorMoved=({b1.X - b0.X},{b1.Y - b0.Y})");
+
+        // C. With a 1-pixel clip (what a game might do in mouse-look mode).
+        Interlocked.Exchange(ref events, 0); Interlocked.Exchange(ref sumDx, 0); Interlocked.Exchange(ref sumDy, 0);
+        Native.GetCursorPos(out var c0);
+        var clip = new Native.RECT { Left = c0.X, Top = c0.Y, Right = c0.X + 1, Bottom = c0.Y + 1 };
+        bool clipped;
+        unsafe { clipped = ClipCursorRect(&clip); }
+        mouse_event(MOUSEEVENTF_MOVE, 40, 0, 0, 0);
+        Pump(250);
+        Native.ClipCursor(0);
+        log.AppendLine($"INFO  1px clip (set={clipped}) + blocked move(40,0): hook events={events} delta=({sumDx},{sumDy})");
+
+        Volatile.Write(ref block, 0);
+    }
+
+    [DllImport("user32.dll", EntryPoint = "ClipCursor")]
+    private static extern unsafe bool ClipCursorRect(Native.RECT* rect);
+
+    /// <summary>
+    /// Runs the real Engine with emulation on (any window counts as the game) and synthetic input accepted:
+    /// W must push the left stick up, mouse movement must move the right stick while the cursor stays frozen,
+    /// and turning emulation off must give the mouse back.
+    /// </summary>
+    private static void CheckEngineEndToEnd(Action<string> pass, Action<string> warn, Action<string> fail)
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "PadBridge-selftest-e2e-" + Environment.ProcessId);
+        Directory.CreateDirectory(dir);
+        try
+        {
+            using var engine = new Engine(Path.Combine(dir, "config.json"));
+            engine.AcceptInjectedInput = true;
+            engine.Start();
+            engine.Enabled = true;
+
+            var sw = Stopwatch.StartNew();
+            while (!engine.Snapshot().MouseCaptured && sw.ElapsedMilliseconds < 2000)
+                Pump(20);
+            var snap = engine.Snapshot();
+            if (!snap.Active || !snap.MouseCaptured)
+            {
+                warn($"engine e2e: not active (foreground='{snap.ForegroundProcess}', active={snap.Active}, captured={snap.MouseCaptured}); skipped");
+                return;
+            }
+
+            // Keyboard: W -> left stick up
+            keybd_event(0x57, 0, 0, 0);
+            Pump(100);
+            short ly = engine.Snapshot().State.LeftY;
+            keybd_event(0x57, 0, KEYEVENTF_KEYUP, 0);
+            Pump(100);
+            short lyAfter = engine.Snapshot().State.LeftY;
+            if (ly == 32767 && lyAfter == 0) pass("engine e2e: W pushes the left stick up and releases");
+            else fail($"engine e2e: W gave LeftY={ly}, after release {lyAfter}");
+
+            // Mouse: moves -> right stick, cursor frozen
+            Native.GetCursorPos(out var p0);
+            short maxRx = 0, minRy = 0;
+            for (int i = 0; i < 20; i++)
+            {
+                mouse_event(MOUSEEVENTF_MOVE, 15, 10, 0, 0);
+                Pump(8);
+                var st = engine.Snapshot().State;
+                maxRx = Math.Max(maxRx, st.RightX);
+                minRy = Math.Min(minRy, st.RightY);
+            }
+            Native.GetCursorPos(out var p1);
+            Pump(200);
+            var rest = engine.Snapshot().State;
+            if (maxRx > 3000 && minRy < -3000 && p0.X == p1.X && p0.Y == p1.Y && rest.RightX == 0 && rest.RightY == 0)
+                pass($"engine e2e: mouse moves the right stick (max RX={maxRx}, min RY={minRy}), cursor frozen, stick recenters");
+            else
+                fail($"engine e2e: mouse -> stick wrong: maxRX={maxRx} minRY={minRy} cursorMoved=({p1.X - p0.X},{p1.Y - p0.Y}) rest=({rest.RightX},{rest.RightY})");
+
+            // Turning emulation off must free the mouse.
+            engine.Enabled = false;
+            sw.Restart();
+            while (engine.Snapshot().MouseCaptured && sw.ElapsedMilliseconds < 1000)
+                Pump(20);
+            Native.GetCursorPos(out var q0);
+            mouse_event(MOUSEEVENTF_MOVE, 25, 0, 0, 0);
+            Pump(150);
+            Native.GetCursorPos(out var q1);
+            if (q1.X != q0.X) pass("engine e2e: after turning off, the cursor moves again");
+            else fail("engine e2e: cursor still frozen after turning emulation off");
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch { /* ignore */ }
+        }
     }
 
     private static void CheckForeground(Action<string> pass, Action<string> fail)

@@ -317,9 +317,12 @@ public sealed class Engine : IDisposable
 
     private long NowMs() => (Stopwatch.GetTimestamp() - _clockStart) * 1000 / Stopwatch.Frequency;
 
+    /// <summary>Self-test only: treat synthesized (SendInput) events like real ones.</summary>
+    internal bool AcceptInjectedInput { get; set; }
+
     private bool OnKeyboard(int vk, bool down, bool injected)
     {
-        if (injected || vk <= 0 || vk >= 256)
+        if ((injected && !AcceptInjectedInput) || vk <= 0 || vk >= 256)
             return false;
 
         var rt = _runtime;
@@ -386,7 +389,7 @@ public sealed class Engine : IDisposable
 
     private bool OnMouse(int message, int x, int y, int mouseDataHigh, bool injected)
     {
-        if (injected)
+        if (injected && !AcceptInjectedInput)
             return false;
 
         switch (message)
