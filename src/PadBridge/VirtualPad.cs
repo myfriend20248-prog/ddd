@@ -24,6 +24,9 @@ internal sealed class VirtualPad : IDisposable
     /// <summary>User-readable reason when Status is DriverMissing or Error.</summary>
     public string? LastError => _lastError;
 
+    /// <summary>The exception behind the last connect/submit failure (for logs and the self-test).</summary>
+    public Exception? LastException { get; private set; }
+
     /// <summary>(Re)creates the client and plugs in a controller. Never throws; the outcome is in Status/LastError.</summary>
     public void Connect()
     {
@@ -42,36 +45,42 @@ internal sealed class VirtualPad : IDisposable
                 _pad = pad;
                 _status = ControllerStatus.Connected;
                 _lastError = null;
+                LastException = null;
             }
-            catch (VigemBusNotFoundException)
+            catch (VigemBusNotFoundException ex)
             {
+                LastException = ex;
                 ReleaseUnsafe(sendNeutral: false);
                 _status = ControllerStatus.DriverMissing;
                 _lastError = "Chưa cài driver ViGEmBus. Hãy cài ViGEmBus rồi bấm \"Thử kết nối lại\".";
             }
-            catch (VigemBusVersionMismatchException)
+            catch (VigemBusVersionMismatchException ex)
             {
+                LastException = ex;
                 ReleaseUnsafe(sendNeutral: false);
                 _status = ControllerStatus.Error;
                 _lastError = "Driver ViGEmBus không tương thích. Hãy cài bản ViGEmBus mới nhất (1.22.0).";
             }
             catch (VigemBusAccessFailedException ex)
             {
+                LastException = ex;
                 ReleaseUnsafe(sendNeutral: false);
                 _status = ControllerStatus.Error;
                 _lastError = "Không mở được driver ViGEmBus: " + ex.Message;
             }
-            catch (VigemNoFreeSlotException)
+            catch (VigemNoFreeSlotException ex)
             {
+                LastException = ex;
                 ReleaseUnsafe(sendNeutral: false);
                 _status = ControllerStatus.Error;
                 _lastError = "Không còn cổng tay cầm trống (Windows hỗ trợ tối đa 4 tay cầm Xbox).";
             }
             catch (Exception ex)
             {
+                LastException = ex;
                 ReleaseUnsafe(sendNeutral: false);
                 _status = ControllerStatus.Error;
-                _lastError = "Không kết nối được tay cầm ảo: " + ex.Message;
+                _lastError = $"Không kết nối được tay cầm ảo ({ex.GetType().Name}): {ex.Message}";
             }
         }
     }
@@ -93,6 +102,7 @@ internal sealed class VirtualPad : IDisposable
             }
             catch (Exception ex)
             {
+                LastException = ex;
                 _status = ControllerStatus.Error;
                 _lastError = "Mất kết nối tay cầm ảo: " + ex.Message + " Bấm \"Thử kết nối lại\".";
                 return false;

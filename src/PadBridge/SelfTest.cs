@@ -164,6 +164,32 @@ internal static class SelfTest
         }
     }
 
+    /// <summary>Diagnostic only: tells apart "bus broken" from "Xbox 360 child device has no driver" (e.g. Windows Server).</summary>
+    private static string ProbeDualShock4()
+    {
+        string os = "";
+        try
+        {
+            using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
+            os = $"{key?.GetValue("ProductName")} build {key?.GetValue("CurrentBuild")}";
+        }
+        catch { /* ignore */ }
+
+        try
+        {
+            using var client = new Nefarius.ViGEm.Client.ViGEmClient();
+            var ds4 = client.CreateDualShock4Controller();
+            ds4.Connect();
+            Thread.Sleep(200);
+            ds4.Disconnect();
+            return $"diagnostic: DualShock 4 target connects fine, so the ViGEmBus driver works; the Xbox 360 target failed. OS: {os}";
+        }
+        catch (Exception ex)
+        {
+            return $"diagnostic: DualShock 4 target also failed ({ex.GetType().Name}: {ex.Message}). OS: {os}";
+        }
+    }
+
     private static void CheckVirtualPad(bool requireDriver, Action<string> pass, Action<string> warn, Action<string> fail)
     {
         using var pad = new VirtualPad();
@@ -171,6 +197,10 @@ internal static class SelfTest
         if (pad.Status != ControllerStatus.Connected)
         {
             string msg = $"virtual pad: status {pad.Status}: {pad.LastError}";
+            if (pad.LastException != null)
+                msg += Environment.NewLine + "      " + pad.LastException.ToString().Replace(Environment.NewLine, Environment.NewLine + "      ");
+            if (pad.Status != ControllerStatus.DriverMissing)
+                msg += Environment.NewLine + "      " + ProbeDualShock4();
             if (requireDriver || pad.Status != ControllerStatus.DriverMissing) fail(msg);
             else warn(msg + " (driver not installed, skipped)");
             return;
