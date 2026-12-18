@@ -1,0 +1,35 @@
+{
+  "manifest_version": 3,
+  "name": "FocusKeeper - Giữ tab luôn Visible & Focused",
+  "short_name": "FocusKeeper",
+  "version": "1.0.0",
+  "description": "Giữ một trang web luôn thấy tab của nó là Visible và Focused, kể cả khi bạn chuyển tab, đổi cửa sổ hay thu nhỏ trình duyệt.",
+  "minimum_chrome_version": "120",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "action": {
+    "default_title": "FocusKeeper",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
+      "48": "icons/icon-48.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "permissions": ["storage", "scripting"],
+  "host_permissions": ["<all_urls>"],
+  "commands": {
+    "toggle-site": {
+      "suggested_key": { "default": "Alt+Shift+F" },
+      "description": "Bật/tắt giữ focus cho trang hiện tại"
+    }
+  }
+}
