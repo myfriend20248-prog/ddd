@@ -1,5 +1,8 @@
 # PadBridge: chơi game bằng bàn phím và chuột, game tưởng bạn đang cầm tay cầm Xbox
 
+> Repo này còn có **FocusKeeper**, tiện ích trình duyệt giữ một tab luôn Visible và Focused: xem
+> [focuskeeper/README.md](focuskeeper/README.md).
+
 PadBridge là một phần mềm nhỏ cho Windows. Nó tạo ra một **tay cầm Xbox 360 ảo** rồi chuyển phím bấm và chuột của bạn
 thành tín hiệu tay cầm. Game (Roblox, các game hỗ trợ tay cầm…) sẽ thấy một tay cầm Xbox thật sự được cắm vào máy.
 

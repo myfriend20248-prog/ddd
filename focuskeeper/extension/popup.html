@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FocusKeeper</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="brand">
+    <img src="icons/icon-48.png" alt="" width="32" height="32">
+    <div>
+      <h1>FocusKeeper</h1>
+      <p>Giữ tab luôn Visible &amp; Focused</p>
+    </div>
+  </header>
+
+  <section class="card" id="site-card">
+    <div class="site-row">
+      <div class="site-text">
+        <span class="label">Trang hiện tại</span>
+        <strong id="host">…</strong>
+      </div>
+      <label class="switch" title="Giữ focus cho trang này">
+        <input type="checkbox" id="site-toggle" role="switch" aria-label="Giữ focus cho trang này">
+        <span class="track"><span class="thumb"></span></span>
+      </label>
+    </div>
+    <p class="hint" id="site-hint"></p>
+
+    <div class="status" id="status" hidden>
+      <span class="label">Trang đang thấy</span>
+      <div class="status-row">
+        <span>Tab Visibility</span>
+        <span class="pill" id="vis-pill">…</span>
+      </div>
+      <div class="status-row">
+        <span>Tab Focus</span>
+        <span class="pill" id="focus-pill">…</span>
+      </div>
+    </div>
+
+    <div class="notice" id="notice" hidden>
+      <span id="notice-text"></span>
+      <button type="button" id="reload">Tải lại trang</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="site-row">
+      <div class="site-text">
+        <strong>Bật cho mọi trang web</strong>
+        <span class="label" id="all-hint">Tắt: chỉ các trang bạn chọn</span>
+      </div>
+      <label class="switch" title="Bật cho mọi trang web">
+        <input type="checkbox" id="all-toggle" role="switch" aria-label="Bật cho mọi trang web">
+        <span class="track"><span class="thumb"></span></span>
+      </label>
+    </div>
+  </section>
+
+  <section class="list-section" id="list-section" hidden>
+    <span class="label" id="list-title"></span>
+    <ul id="site-list"></ul>
+  </section>
+
+  <footer>Phím tắt bật/tắt nhanh: <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd></footer>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

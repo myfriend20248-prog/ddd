@@ -1,0 +1,49 @@
+name: FocusKeeper
+
+on:
+  push:
+    paths: [ "focuskeeper/**", ".github/workflows/focuskeeper.yml" ]
+  pull_request:
+    paths: [ "focuskeeper/**", ".github/workflows/focuskeeper.yml" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # Branded Google Chrome ignores --load-extension, so test with Chrome for Testing.
+      - name: Install Chrome for Testing
+        id: chrome
+        run: |
+          out=$(npx --yes @puppeteer/browsers install chrome@stable --path "$RUNNER_TEMP/cft")
+          echo "$out"
+          echo "path=$(echo "$out" | tail -n 1 | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+
+      - name: End-to-end tests
+        run: node focuskeeper/tests/run-tests.mjs
+        env:
+          CHROME_PATH: ${{ steps.chrome.outputs.path }}
+          FOCUSKEEPER_TEST_OUT: ${{ runner.temp }}/screenshots
+
+      - name: Upload the extension (unzip, then "Load unpacked")
+        uses: actions/upload-artifact@v4
+        with:
+          name: FocusKeeper-extension
+          path: focuskeeper/extension/
+
+      - name: Upload test screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: FocusKeeper-test-screenshots
+          path: ${{ runner.temp }}/screenshots
+          if-no-files-found: ignore
